@@ -63,6 +63,33 @@ def health():
     return {'status': 'ok'}
 
 
+_bogor_geometry = None
+
+
+@app.get('/api/geography/kecamatan')
+async def geography_kecamatan():
+    """Official Kabupaten Bogor administrative geometry, cached per API process."""
+    global _bogor_geometry
+    if _bogor_geometry is not None:
+        return _bogor_geometry
+    url = ('https://geoportal.bogorkab.go.id/server/rest/services/Kabisa_Latest/'
+           'Peta_Dasar/MapServer/3/query')
+    params = {'where': "KABUPATEN='Bogor'", 'outFields': 'KECAMATAN,KABUPATEN',
+              'returnGeometry': 'true', 'outSR': '4326', 'f': 'geojson', 'resultRecordCount': 5000}
+    try:
+        async with __import__('httpx').AsyncClient(timeout=30, follow_redirects=True) as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+            value = response.json()
+        features = value.get('features', [])
+        if not features or any(f.get('properties', {}).get('KABUPATEN', '').casefold() != 'bogor' for f in features):
+            raise ValueError('Unexpected administrative features')
+        _bogor_geometry = value
+        return value
+    except Exception:
+        raise HTTPException(502, 'Batas kecamatan Kabupaten Bogor belum dapat dimuat dari Geoportal resmi.') from None
+
+
 @app.get('/api/bps/status')
 def status():
     return pipeline.status()

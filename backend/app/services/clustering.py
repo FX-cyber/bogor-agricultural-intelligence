@@ -14,6 +14,22 @@ def features(rows, filters):
     year = int(filters.get('year') or frame.year.max()) if not frame.empty else None
     current = frame[frame.year == year]
     result = []
+    selected_commodity = filters.get('commodity')
+    if selected_commodity:
+        for name, group in current.groupby('district'):
+            valid = group.dropna(subset=['value'])
+            if valid.empty:
+                continue
+            history = frame[frame.district == name].dropna(subset=['value']).sort_values('year')
+            values = history.value.astype(float).to_numpy()
+            mean = float(np.mean(values)) if len(values) else 0
+            change, _ = matched_change(history, year)
+            result.append({'district': name, 'total_production': float(valid.value.sum()),
+                           'average_production': float(valid.value.mean()), 'active_commodities': 1,
+                           'yoy_growth': change['change_percent'],
+                           'production_volatility': float(np.std(values, ddof=1) / mean) if len(values) >= 3 and mean > 0 else np.nan,
+                           'coverage': 1.0})
+        return pd.DataFrame(result), unit, year
     for name, group in current.groupby('district'):
         valid = group.dropna(subset=['value'])
         # Sparse district totals are not reliable production features.
