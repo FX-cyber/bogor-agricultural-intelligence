@@ -13,9 +13,9 @@ Tidak ada repository variable atau secret yang diperlukan. `NEXT_PUBLIC_API_BASE
 
 ## Data dan perhitungan
 
-Input build adalah `backend/data/snapshot/normalized.json.gz`, snapshot publik yang sudah dibersihkan dari token dan metadata internal. `backend/scripts/export_pages.py` menyiapkan cluster gabungan; browser juga menghitung K-Means per komoditas dan jumlah k pilihan dari snapshot yang sama. File publik dihasilkan saat build, bukan mengambil data baru dari BPS.
+Input build adalah `backend/data/snapshot/normalized.json.gz`, snapshot publik yang sudah dibersihkan dari token dan metadata internal. `backend/scripts/export_pages.py` menghasilkan payload browser ringkas dan hasil K-Means per kombinasi tahun/satuan/kategori. File publik dihasilkan saat build, bukan mengambil data baru dari BPS.
 
-Filter peta, grafik, insight, pencarian literal, urutan, pagination, CSV, total, YoY berpasangan, peringkat, Pareto, korelasi, anomali, tren, volatilitas, dan prediksi memakai observasi snapshot yang sama. Peta kecamatan berasal dari GeoJSON Geoportal Kabupaten Bogor dan mencantumkan sumber. K-Means gabungan diprakomputasi memakai Python/scikit-learn; cluster per komoditas dihitung di browser bila cakupan datanya memenuhi syarat, dan filter wilayah mempertahankan label cluster tingkat kabupaten.
+Semua filter, pencarian literal, urutan, pagination, CSV, total, YoY berpasangan, peringkat, tren panel lengkap, volatilitas, dan insight memakai observasi snapshot yang sama. K-Means memakai implementasi Python/scikit-learn asli saat build. Filter satu kecamatan atau satu komoditas tidak memenuhi syarat minimum cluster; aplikasi menampilkan ketidaktersediaan dengan jelas.
 
 Tampilan memuat timestamp snapshot dan sumber tabel. Data tidak otomatis menjadi terbaru; untuk memperbarui, jalankan pipeline lokal sesuai README, ekspor ulang snapshot publik yang disanitasi, periksa datanya, lalu commit snapshot baru. Jangan commit `.env`, cache mentah, atau token BPS.
 

@@ -27,11 +27,7 @@ assert.ok(csv(rows).includes('Layanan ini menggunakan API Badan Pusat Statistik 
 assert.equal(explore(data,{search:'[.*'}).length,0,'search is literal');
 assert.ok(csv([{...data.rows[0],commodity:'=1+1'}]).includes("'=1+1"));
 assert.equal(matched([{...data.rows[0],year:2024,value:0},{...data.rows[0],year:2025,value:10}],2025).change_percent,null);
-const countyClusters=analyze(data,{year:'2025',unit:'kw'}).clusters;
-const districtFilteredClusters=analyze(data,{year:'2025',unit:'kw',district:'Nanggung'}).clusters;
-assert.equal(districtFilteredClusters.available,countyClusters.available,'District cross-filter must preserve county-wide cluster labels for the map.');
-if(countyClusters.available)assert.deepEqual(districtFilteredClusters.points,countyClusters.points);
-const commodityClusters=analyze(data,{year:'2025',unit:'kw',commodity:'Alpukat'}).clusters;
-if(commodityClusters.available){assert.ok(commodityClusters.points.length>=6);assert.ok(commodityClusters.clusters.every(c=>c.districts.length>=2));}
+assert.equal(analyze(data,{year:'2025',unit:'kw',district:'Nanggung'}).clusters.available,false);
+assert.equal(analyze(data,{year:'2025',unit:'kw',commodity:'Alpukat'}).clusters.available,false);
 for(const cluster of Object.values(data.clusters))if(cluster.available){assert.ok(cluster.k>=2&&cluster.k<=6);assert.ok(cluster.silhouette>0);assert.ok(cluster.clusters.every(c=>c.districts.length>=2));}
 console.log(`${references.length} Python/browser parity cases passed; filtering, CSV, missing values and cluster eligibility verified.`);

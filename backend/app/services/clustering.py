@@ -11,31 +11,40 @@ from app.services.analytics import production, records, matched_change
 def features(rows, filters):
     frame, unit, _ = production(rows, filters)
     frame = frame[frame.geography_level == 'kecamatan']
-    year = int(frame.year.max()) if not frame.empty else None
+    year = int(filters.get('year') or frame.year.max()) if not frame.empty else None
+    current = frame[frame.year == year]
     result = []
-    years = sorted(frame.year.dropna().unique().tolist())
-    if not years:
-        return pd.DataFrame(), unit, year
-    for name, group in frame.dropna(subset=['value']).groupby('district'):
-        yearly = group.groupby('year').value.sum().reindex(years, fill_value=0).astype(float)
-        observed = yearly[yearly > 0]
-        if len(observed) < max(3, int(np.ceil(len(years) * .6))):
+    selected_commodity = filters.get('commodity')
+    if selected_commodity:
+        for name, group in current.groupby('district'):
+            valid = group.dropna(subset=['value'])
+            if valid.empty:
+                continue
+            history = frame[frame.district == name].dropna(subset=['value']).sort_values('year')
+            values = history.value.astype(float).to_numpy()
+            mean = float(np.mean(values)) if len(values) else 0
+            change, _ = matched_change(history, year)
+            result.append({'district': name, 'total_production': float(valid.value.sum()),
+                           'average_production': float(valid.value.mean()), 'active_commodities': 1,
+                           'yoy_growth': change['change_percent'],
+                           'production_volatility': float(np.std(values, ddof=1) / mean) if len(values) >= 3 and mean > 0 else np.nan,
+                           'coverage': 1.0})
+        return pd.DataFrame(result), unit, year
+    for name, group in current.groupby('district'):
+        valid = group.dropna(subset=['value'])
+        # Sparse district totals are not reliable production features.
+        if len(valid) < 2 or len(valid) / len(group) < .6:
             continue
-        totals = group.groupby('commodity').value.sum()
-        total = float(totals.sum())
-        shares = (totals / total) if total > 0 else totals
-        x = np.asarray(years, dtype=float)
-        y = yearly.to_numpy(dtype=float)
-        slope = float(np.polyfit(x, y, 1)[0]) if len(x) >= 2 else 0.0
-        mean = float(y.mean())
-        growth = [(y[i] - y[i-1]) / y[i-1] for i in range(1, len(y)) if y[i-1] > 0]
-        result.append({'district': name, 'total_production': total,
-                       'average_production': float(group.value.mean()),
-                       'active_commodities': int((totals > 0).sum()),
-                       'yoy_growth': slope / mean if mean > 0 else np.nan,
-                       'production_volatility': float(np.std(growth, ddof=1)) if len(growth) >= 2 else np.nan,
-                       'concentration': float((shares ** 2).sum()) if total > 0 else np.nan,
-                       'coverage': len(observed) / len(years)})
+        history = frame[frame.district == name]
+        change, _ = matched_change(history, year)
+        panel = history.pivot_table(index='commodity', columns='year', values='value', aggfunc='first').dropna()
+        annual = panel.sum(axis=0)
+        cv = float(annual.std(ddof=1) / annual.mean()) if panel.shape[1] >= 3 and len(panel) and annual.mean() > 0 else np.nan
+        result.append({'district': name, 'total_production': float(valid.value.sum()),
+                       'average_production': float(valid.value.mean()),
+                       'active_commodities': int((valid.value > 0).sum()),
+                       'yoy_growth': change['change_percent'], 'production_volatility': cv,
+                       'coverage': len(valid) / len(group)})
     return pd.DataFrame(result), unit, year
 
 
@@ -45,7 +54,7 @@ def cluster(rows, filters):
                    'eligible_districts': len(frame), 'unit': unit, 'year': year}
     if len(frame) < 6:
         return unavailable
-    names = ['total_production', 'average_production', 'active_commodities', 'yoy_growth', 'production_volatility', 'concentration', 'coverage']
+    names = ['total_production', 'average_production', 'active_commodities', 'yoy_growth', 'production_volatility']
     names = [n for n in names if frame[n].notna().mean() >= .6 and frame[n].nunique() > 1]
     if len(names) < 2:
         return unavailable
@@ -60,9 +69,7 @@ def cluster(rows, filters):
             candidates.append((float(silhouette_score(matrix, model.labels_)), k, model.labels_))
     if not candidates or max(c[0] for c in candidates) <= 0:
         return unavailable
-    requested = str(filters.get('cluster_k') or '')
-    selected = next((c for c in candidates if str(c[1]) == requested), None)
-    score, k, labels = selected or max(candidates, key=lambda x: (x[0], -x[1]))
+    score, k, labels = max(candidates, key=lambda x: (x[0], -x[1]))
     frame['cluster'] = labels
     centroids = []
     overall = frame.total_production.median()

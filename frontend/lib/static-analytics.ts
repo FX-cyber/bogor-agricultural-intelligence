@@ -11,11 +11,7 @@ const valid=(r:Row)=>r.value!==null && Number.isFinite(r.value);
 const unique=<T,>(a:T[])=>[...new Set(a)];
 const group=<T,>(a:T[],key:(r:T)=>string)=>{const m=new Map<string,T[]>();for(const r of a){const k=key(r);if(!m.has(k))m.set(k,[]);m.get(k)!.push(r);}return m;};
 export function filtered(rows:Row[],f:Filters,includeYear=true) {
-  return rows.filter(r=>(['year','district','commodity','category','unit','indicator'] as const).every(k=>{
-    if(!f[k]||(!includeYear&&k==='year'))return true;
-    const selected=k==='district'&&f[k].includes(',')?f[k].split(',').map(v=>v.trim()):[f[k]];
-    return selected.includes(String(r[k]));
-  }));
+  return rows.filter(r=>(['year','district','commodity','category','unit','indicator'] as const).every(k=>!f[k]||(!includeYear&&k==='year')||String(r[k])===String(f[k])));
 }
 function production(rows:Row[],f:Filters) {
   let a=filtered(rows,{...f,indicator:'Produksi'},false);
@@ -59,62 +55,15 @@ export function trends(rows:Row[],f:Filters) {
   }
   return {series,unit:p.unit??'',commodity_trends,note:'Total observasi tersedia. Tren/CV memakai panel kecamatan lengkap (≥3 tahun).'};
 }
-
-export function correlations(rows:Row[],f:Filters) {
-  const p=production(rows,{...f,commodity:'',district:''}),year=Number(f.year||Math.max(...p.rows.map(r=>r.year)));
-  const current=p.rows.filter(r=>r.year===year&&r.geography_level==='kecamatan'&&valid(r));
-  const names=rank(current,'commodity').slice(0,6).map(r=>r.name);
-  const grouped=group(current,r=>r.district_code);
-  const values=new Map<string,Map<string,number>>();
-  for(const [district,items] of grouped){const byCommodity=new Map<string,number>();for(const [name,rs] of group(items,r=>r.commodity))byCommodity.set(name,sum(rs.map(r=>r.value!)));values.set(district,byCommodity);}
-  const matrix:(number|null)[][]=[],counts:number[][]=[];
-  for(const left of names){const row:(number|null)[]=[],countRow:number[]=[];for(const right of names){const pairs=[...values.values()].flatMap(v=>v.has(left)&&v.has(right)?[[v.get(left)!,v.get(right)!]]:[]);countRow.push(pairs.length);if(pairs.length<5){row.push(null);continue;}const a=pairs.map(v=>v[0]),b=pairs.map(v=>v[1]),ma=sum(a)/a.length,mb=sum(b)/b.length,denA=Math.sqrt(sum(a.map(v=>(v-ma)**2))),denB=Math.sqrt(sum(b.map(v=>(v-mb)**2)));row.push(denA&&denB?sum(a.map((v,i)=>(v-ma)*(b[i]-mb)))/(denA*denB):null);}matrix.push(row);counts.push(countRow);}
-  return {year:Number.isFinite(year)?year:null,unit:p.unit,commodities:names,matrix,counts};
-}
-function quantile(sorted:number[],q:number){const position=(sorted.length-1)*q,low=Math.floor(position),high=Math.ceil(position);return low===high?sorted[low]:sorted[low]+(sorted[high]-sorted[low])*(position-low);}
-export function anomalies(rows:Row[],f:Filters) {
-  const p=production(rows,{...f,commodity:'',district:''}),year=Number(f.year||Math.max(...p.rows.map(r=>r.year))),current=p.rows.filter(r=>r.year===year&&r.geography_level==='kecamatan'&&valid(r)),items:{district:string;district_code:string;commodity:string;year:number;value:number;z_score:number;method:'z-score'|'IQR'}[]=[];
-  for(const [commodity,observations] of group(current,r=>r.commodity)){const values=[...group(observations,r=>r.district_code)].map(([district_code,rs])=>({district_code,district:rs[0].district,value:sum(rs.map(r=>r.value!))})).sort((a,b)=>a.value-b.value);if(values.length<4)continue;const magnitudes=values.map(v=>v.value),q1=quantile(magnitudes,.25),q3=quantile(magnitudes,.75),low=q1-1.5*(q3-q1),high=q3+1.5*(q3-q1),mean=sum(magnitudes)/magnitudes.length,deviation=magnitudes.length>1?Math.sqrt(sum(magnitudes.map(v=>(v-mean)**2))/(magnitudes.length-1)):0;for(const v of values){const z=deviation?(v.value-mean)/deviation:0;if(Math.abs(z)>=3||v.value<low||v.value>high)items.push({...v,commodity,year,z_score:z,method:Math.abs(z)>=3?'z-score':'IQR'});}}
-  return {year:Number.isFinite(year)?year:null,unit:p.unit,items:items.sort((a,b)=>Math.abs(b.z_score)-Math.abs(a.z_score)||a.commodity.localeCompare(b.commodity)||a.district.localeCompare(b.district)).slice(0,8)};
-}
-
-type ClusterFeature={district:string;total_production:number;average_production:number;active_commodities:number;yoy_growth:number|null;production_volatility:number|null;concentration:number|null;coverage:number};
-const median=(values:number[])=>{const a=[...values].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length?(a.length%2?a[m]:(a[m-1]+a[m])/2):0;};
-const distance=(a:number[],b:number[])=>Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0));
-function fitClusters(matrix:number[][],k:number,seed:number){
-  let state=seed>>>0;const random=()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296;};
-  const centers:number[][]=[matrix[Math.floor(random()*matrix.length)]];
-  while(centers.length<k){const weights=matrix.map(row=>Math.min(...centers.map(c=>distance(row,c)))**2),total=sum(weights);let index=-1;if(total>0){let pick=random()*total;for(let i=0;i<weights.length;i++){pick-=weights[i];if(pick<=0){index=i;break;}}}if(index<0||centers.some(c=>c===matrix[index]))index=matrix.findIndex((row,i)=>!centers.includes(row)&&matrix.some((other,j)=>j!==i&&distance(row,other)>0));if(index<0)break;centers.push(matrix[index]);}
-  if(centers.length<k)return null;
-  let labels=matrix.map(()=>-1);
-  for(let iteration=0;iteration<100;iteration++){
-    let changed=false;const buckets=Array.from({length:k},()=>[] as number[]);
-    matrix.forEach((row,i)=>{let best=0,d=Infinity;centers.forEach((c,j)=>{const next=distance(row,c);if(next<d){d=next;best=j;}});if(labels[i]!==best)changed=true;labels[i]=best;buckets[best].push(i);});
-    for(let j=0;j<k;j++){if(!buckets[j].length){const farthest=matrix.map((row,i)=>({i,d:distance(row,centers[labels[i]])})).sort((a,b)=>b.d-a.d)[0];if(!farthest)return null;centers[j]=matrix[farthest.i];labels[farthest.i]=j;changed=true;continue;}centers[j]=matrix[0].map((_,col)=>sum(buckets[j].map(i=>matrix[i][col]))/buckets[j].length);}
-    if(!changed)break;
-  }
-  const sizes=Array.from({length:k},(_,j)=>labels.filter(v=>v===j).length);if(Math.min(...sizes)<2)return null;
-  let score=0;for(let i=0;i<matrix.length;i++){const own=labels[i],same=matrix.map((row,j)=>j!==i&&labels[j]===own?distance(matrix[i],row):null).filter((v):v is number=>v!==null);const a=same.reduce((s,v)=>s+v,0)/same.length;let b=Infinity;for(let c=0;c<k;c++)if(c!==own){const other=matrix.map((row,j)=>labels[j]===c?distance(matrix[i],row):null).filter((v):v is number=>v!==null);if(other.length)b=Math.min(b,other.reduce((s,v)=>s+v,0)/other.length);}score+=(b-a)/Math.max(a,b,1e-12);}
-  const inertia=matrix.reduce((s,row,i)=>s+distance(row,centers[labels[i]])**2,0);return {labels,score:score/matrix.length,inertia};
-}
 export function clusterResult(data:Dataset,f:Filters):Cluster {
-  const allProduction=production(data.rows,{...f,year:'',district:''}),selectedYear=Number(f.year||Math.max(...allProduction.rows.map(r=>r.year)));
-  const snapshotCluster=data.clusters[JSON.stringify([selectedYear,allProduction.unit,f.category||''])];
-  if(snapshotCluster&&!f.commodity&&!f.cluster_k)return snapshotCluster;
-  const p=allProduction,years=unique(p.rows.map(r=>r.year)).sort((a,b)=>a-b),byDistrict=group(p.rows.filter(r=>r.geography_level==='kecamatan'&&valid(r)),r=>r.district),features:ClusterFeature[]=[];
-  for(const [district,observations] of byDistrict){const yearly=years.map(y=>sum(observations.filter(r=>r.year===y).map(r=>r.value!))),observed=yearly.filter(v=>v>0);if(observed.length<Math.max(3,Math.ceil(years.length*.6)))continue;const byCrop=group(observations,r=>r.commodity),totals=[...byCrop].map(([,rs])=>sum(rs.map(r=>r.value!))),total=sum(totals),mean=yearly.length?sum(yearly)/yearly.length:0,xMean=years.length?sum(years)/years.length:0,den=sum(years.map(y=>(y-xMean)**2)),slope=den?sum(years.map((y,i)=>(y-xMean)*(yearly[i]-mean)))/den:0,growth=yearly.slice(1).flatMap((value,i)=>yearly[i]>0?[(value-yearly[i])/yearly[i]]:[]),growthMean=growth.length?sum(growth)/growth.length:0,volatility=growth.length>=2?Math.sqrt(sum(growth.map(v=>(v-growthMean)**2))/(growth.length-1)):null;features.push({district,total_production:total,average_production:sum(observations.map(r=>r.value!))/observations.length,active_commodities:totals.filter(v=>v>0).length,yoy_growth:mean?slope/mean:null,production_volatility:volatility,concentration:total?sum(totals.map(v=>(v/total)**2)):null,coverage:observed.length/Math.max(1,years.length)});}
-  const unavailable={available:false,message:'Data belum mencukupi untuk analisis cluster yang reliabel.',eligible_districts:features.length,unit:p.unit??'',year:years[years.length-1]};if(features.length<6)return unavailable;
-  const keys:(keyof ClusterFeature)[]=['total_production','average_production','active_commodities','yoy_growth','production_volatility','concentration','coverage'];const active=keys.filter(key=>{const values=features.map(v=>v[key]).filter((v):v is number=>typeof v==='number'&&Number.isFinite(v));return values.length/features.length>=.6&&new Set(values).size>1;});if(active.length<2)return unavailable;
-  const medians:Record<string,number>=Object.fromEntries(active.map(key=>[key,median(features.map(v=>v[key]).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n)))]));
-  const raw:number[][]=features.map(v=>active.map(key=>typeof v[key]==='number'&&Number.isFinite(v[key] as number)?v[key] as number:medians[key]));
-  const means=active.map((_,j)=>sum(raw.map(v=>v[j]))/raw.length),stds=active.map((_,j)=>Math.sqrt(sum(raw.map(v=>(v[j]-means[j])**2))/raw.length));
-  const matrix=raw.map(v=>v.map((n,j)=>stds[j]?(n-means[j])/stds[j]:0)),uniqueRows=new Set(matrix.map(v=>v.join('|'))).size,candidates:{k:number;silhouette:number;labels:number[];inertia:number}[]=[];
-  for(let k=2;k<=Math.min(6,features.length-1,uniqueRows);k++){let best:{labels:number[];score:number;inertia:number}|null=null;for(let run=0;run<10;run++){const fit=fitClusters(matrix,k,42+k*101+run*7919);if(fit&&(!best||fit.inertia<best.inertia))best=fit;}if(best)candidates.push({k,silhouette:best.score,labels:best.labels,inertia:best.inertia});}
-  if(!candidates.length||Math.max(...candidates.map(c=>c.silhouette))<=0)return unavailable;const requested=Number(f.cluster_k),selected=candidates.find(c=>c.k===requested)??[...candidates].sort((a,b)=>b.silhouette-a.silhouette||a.k-b.k)[0],labels=selected.labels,overall=median(features.map(v=>v.total_production)),diversity=median(features.map(v=>v.active_commodities));const clusters=Array.from({length:selected.k},(_,id)=>{const members=features.filter((_,i)=>labels[i]===id),avg=(key:keyof ClusterFeature)=>{const values=members.map(v=>v[key]).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n));return values.length?sum(values)/values.length:null;},production=avg('total_production')??0,crops=avg('active_commodities')??0;return {id,name:`Cluster ${String.fromCharCode(65+id)}`,description:`Produksi ${production>overall?'di atas':'di bawah/setara'} median; diversifikasi ${crops>diversity?'di atas':'di bawah/setara'} median`,districts:members.map(v=>v.district),centroid:Object.fromEntries(active.map(key=>[key,avg(key)]))};});
-  return {available:true,k:selected.k,silhouette:selected.silhouette,features:active,unit:p.unit??'',year:years[years.length-1],points:features.map((v,i)=>({district:v.district,cluster:labels[i],total_production:v.total_production,active_commodities:v.active_commodities})),clusters,candidates:candidates.map(({k,silhouette})=>({k,silhouette})),method:'≥60% tahun produksi tercatat; imputasi median; standardisasi; k-means dengan seed tetap; silhouette untuk jumlah cluster.'};
+  const p=production(data.rows,f),year=Number(f.year||Math.max(...p.rows.map(r=>r.year)));
+  const current=p.rows.filter(r=>r.year===year&&r.geography_level==='kecamatan');
+  const eligible=[...group(current,r=>r.district).values()].filter(a=>a.filter(valid).length>=2&&a.filter(valid).length/a.length>=.6).length;
+  if(!f.district&&!f.commodity){const c=data.clusters[JSON.stringify([year,p.unit,f.category||''])];if(c)return c;}
+  return {available:false,eligible_districts:eligible,unit:p.unit??'',message:'Data belum mencukupi untuk analisis cluster yang reliabel.'};
 }
 export function analyze(data:Dataset,f:Filters) {
-  const summary=summarize(data.rows,f),history=trends(data.rows,f),correlation=correlations(data.rows,f),outliers=anomalies(data.rows,f),clusters=clusterResult(data,f),p=production(data.rows,f),year=summary.year,total=summary.total;
+  const summary=summarize(data.rows,f),history=trends(data.rows,f),clusters=clusterResult(data,f),p=production(data.rows,f),year=summary.year,total=summary.total;
   const insights:Insight[]=[];
   const add=(type:string,severity:string,title:string,message:string,evidence:Record<string,unknown>,priority:number,sources=summary.provenance)=>insights.push({type,severity,title,message,evidence,priority,provenance:sources});
   if(total!==null) {
@@ -129,7 +78,7 @@ export function analyze(data:Dataset,f:Filters) {
     if(summary.missing)add('data_quality','warning','Cakupan data perlu diperhatikan',`${summary.missing} dari ${summary.observations} observasi tidak memiliki nilai. Total dan peringkat hanya mencakup nilai tersedia.`,{missing:summary.missing,observations:summary.observations},100);
     if(clusters.available)add('cluster','neutral','Pola produksi kecamatan',`K-Means menemukan ${clusters.k} kelompok pada ${clusters.points?.length} kecamatan yang memenuhi cakupan minimum.`,{silhouette:clusters.silhouette,k:clusters.k,features:clusters.features},65);
   }
-  return {summary,trends:history,correlations:correlation,anomalies:outliers,clusters,insights:insights.sort((a,b)=>b.priority-a.priority).slice(0,6)};
+  return {summary,trends:history,clusters,insights:insights.sort((a,b)=>b.priority-a.priority).slice(0,6)};
 }
 export function explore(data:Dataset,f:Filters) {
   let rows=filtered(data.rows,f);

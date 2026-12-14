@@ -49,7 +49,7 @@ app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
 
 def filters(request):
     result = {k: v for k, v in request.query_params.items() if k in
-              ('year', 'district', 'commodity', 'category', 'unit', 'indicator', 'cluster_k') and v}
+              ('year', 'district', 'commodity', 'category', 'unit', 'indicator') and v}
     if 'year' in result:
         try:
             result['year'] = int(result['year'])
@@ -168,6 +168,6 @@ def dashboard(request: Request):
 
 @app.get('/api/agriculture/{kind}')
 def analysis(kind: str, request: Request):
-    if kind not in ('summary', 'trends', 'clusters', 'insights', 'correlations', 'anomalies'):
+    if kind not in ('summary', 'trends', 'clusters', 'insights'):
         raise HTTPException(404, 'Analysis not found.')
     return pipeline.analyze(filters(request))[kind]
