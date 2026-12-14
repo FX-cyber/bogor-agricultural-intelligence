@@ -4,8 +4,9 @@
 
 **Website publik berjalan sepenuhnya di GitHub Pages**, tanpa Render, kartu pembayaran,
 backend online, atau token di browser. GitHub Actions mengolah snapshot BPS saat build;
-filter, ringkasan, insight, grafik, dan CSV berjalan di browser. K-Means diprakomputasi
-per tahun/satuan/kategori. Ikuti [panduan deployment](docs/DEPLOY-GITHUB.md).
+filter, ringkasan, insight, visualisasi, clustering gabungan maupun per komoditas, dan CSV
+berjalan di browser. Jumlah cluster dapat dipilih dengan skor silhouette sebagai panduan.
+Ikuti [panduan deployment](docs/DEPLOY-GITHUB.md).
 
 Bagian backend di bawah tetap tersedia untuk memperbarui data secara lokal; tidak dibutuhkan pengunjung situs.
 
@@ -19,6 +20,8 @@ Live access verified on **27 September 2026**: Jawa Barat `3200`, Bogor `3201`, 
 
 - Metadata-ranked discovery and geography validation; no fixed table IDs.
 - Production KPIs, matched-observation YoY, rankings, annual charts, trends and volatility.
+- Interaktif choropleth untuk 40 kecamatan; peta, tren, peringkat, cluster dan insight saling menyaring.
+- K-Means gabungan atau per komoditas, pemilihan k, skor silhouette, korelasi, Pareto, anomali dan prediksi.
 - Deterministic insights with expandable evidence and provenance.
 - K-Means model selection and explicit insufficient-data states.
 - Searchable, sortable, paginated explorer and filtered CSV export.

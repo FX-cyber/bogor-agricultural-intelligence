@@ -6,7 +6,7 @@ from app.config import get_settings
 from app.services.bps_client import BPSClient, BPSError
 from app.services.bps_discovery import Discovery
 from app.services.normalizer import normalize_detail, validate_rows
-from app.services.analytics import summarize, trends
+from app.services.analytics import summarize, trends, correlations, anomalies
 from app.services.clustering import cluster
 from app.services.insight_engine import insights
 
@@ -23,9 +23,12 @@ def read_dataset(path):
 
 
 def calculate(rows, filters):
-    clusters = cluster(rows, filters)
+    # Like a BI cross-filter, choosing a district filters summaries and trends,
+    # while the cluster visual keeps its own geography dimension available.
+    clusters = cluster(rows, {**filters, 'district': ''})
     return {'summary': summarize(rows, filters), 'trends': trends(rows, filters),
-            'clusters': clusters, 'insights': insights(rows, filters, clusters)}
+            'correlations': correlations(rows, filters), 'anomalies': anomalies(rows, filters), 'clusters': clusters,
+            'insights': insights(rows, filters, clusters)}
 
 
 class Pipeline:

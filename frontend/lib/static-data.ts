@@ -20,6 +20,7 @@ export async function staticGet<T>(url:string,signal?:AbortSignal):Promise<T>{
   else if(path==='/api/agriculture/options')result=data.options;
   else if(path==='/api/bps/tables')result={selected:data.tables};
   else if(path==='/api/agriculture/dashboard')result=analyze(data,f);
+  else if(['/api/agriculture/summary','/api/agriculture/trends','/api/agriculture/clusters','/api/agriculture/insights','/api/agriculture/correlations','/api/agriculture/anomalies'].includes(path)){const kind=path.slice('/api/agriculture/'.length) as keyof ReturnType<typeof analyze>;result=analyze(data,f)[kind];}
   else if(path==='/api/agriculture/data'){const rows=explore(data,f),page=Math.max(1,Number(f.page)||1);result={rows:rows.slice((page-1)*25,page*25),total:rows.length};}
   else throw new Error('Halaman data tidak tersedia.');
   return result as T;

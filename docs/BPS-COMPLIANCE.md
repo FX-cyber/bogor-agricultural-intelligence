@@ -33,4 +33,4 @@ Kekurangan pemberitahuan wajib dan tautan sumber pada aplikasi lokal sudah diper
 
 ## Pembaruan: deployment GitHub Pages saja
 
-Situs publik kini mengunduh snapshot statistik yang disanitasi dari GitHub Pages, tanpa backend atau token. Pengunjung tidak dapat memicu permintaan BPS. Perhitungan browser diverifikasi terhadap Python; K-Means disiapkan saat build. Ketentuan pembatasan refresh sebelumnya tetap berlaku untuk pipeline lokal, bukan proses pengunjung situs.
+Situs publik mengunduh snapshot statistik yang disanitasi dari GitHub Pages, tanpa backend atau token. Pengunjung tidak dapat memicu permintaan BPS. Ringkasan, Pareto, korelasi, anomali, prediksi, dan filter silang dihitung dari snapshot tersebut. Cluster gabungan disiapkan saat build; cluster per komoditas dihitung di browser bila cakupan datanya memadai. Batas kecamatan diatribusikan pada peta ke Geoportal Kabupaten Bogor. Ketentuan pembatasan refresh tetap berlaku untuk pipeline lokal, bukan proses pengunjung situs.
