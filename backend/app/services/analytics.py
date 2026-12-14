@@ -74,11 +74,6 @@ def correlations(rows, filters, limit=6):
     for left in names:
         row, count_row = [], []
         for right in names:
-            if left == right:
-                values = panel[left].dropna()
-                count_row.append(int(len(values)))
-                row.append(1.0 if len(values) >= 5 and values.nunique() > 1 else None)
-                continue
             pair = panel[[left, right]].dropna()
             count_row.append(int(len(pair)))
             correlation = pair[left].corr(pair[right]) if len(pair) >= 5 and pair[left].nunique() > 1 and pair[right].nunique() > 1 else None
